@@ -1,0 +1,30 @@
+name: Release Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Restore upload keystore (secrets required)
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > android/upload.jks
+          cat > android/key.properties <<EOF
+          storeFile=../upload.jks
+          storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+      - run: flutter pub get && flutter test
+      - run: flutter build appbundle --release --dart-define=API_BASE=${{ vars.API_BASE }}
+      - uses: actions/upload-artifact@v4
+        with: {name: aab, path: app/build/app/outputs/bundle/release/app-release.aab}
